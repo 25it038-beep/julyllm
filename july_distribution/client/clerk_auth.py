@@ -46,7 +46,7 @@ DEFAULT_CLERK_FRONTEND_API = os.getenv(
     "CLERK_FRONTEND_API",
     "special-tomcat-836.clerk.accounts.dev",
 )
-DEFAULT_CLERK_OAUTH_CLIENT_ID = os.getenv("CLERK_OAUTH_CLIENT_ID", "B81IKUe2xbd57m4BIc3RqkR1Vkse6lqZ")
+DEFAULT_CLERK_OAUTH_CLIENT_ID = os.getenv("CLERK_OAUTH_CLIENT_ID", "0mnkt5cPN8e5zxHF")
 STUDIO_AUTH_PORTAL = os.getenv(
     "JULY_AUTH_PORTAL",
     "https://hs-ai-studio-4i7i-git-main-harshanseliyan28-1638s-projects.vercel.app/",
@@ -389,25 +389,32 @@ class ClerkAuthManager:
         return not self.vault.is_session_expired(sess)
 
     def _allocate_loopback_server(self) -> Tuple[HTTPServer, int]:
-        """Binds temporary loopback HTTP server on 127.0.0.1 only."""
+        """Binds temporary loopback HTTP server on 127.0.0.1 only, preferring registered port 54321."""
         configured_port = os.getenv("CLERK_CALLBACK_PORT", "").strip()
-        port = 0
+        candidate_ports = []
         if configured_port:
             try:
-                port = int(configured_port)
+                candidate_ports.append(int(configured_port))
             except ValueError:
                 raise ClerkAuthError(f"Invalid CLERK_CALLBACK_PORT '{configured_port}'. Must be an integer.")
+        else:
+            # Default to ports registered in Clerk OAuth Application redirect URIs
+            candidate_ports = [54321, 54322, 54323, 0]
 
-        try:
-            httpd = HTTPServer(("127.0.0.1", port), LocalCallbackHandler)
-        except OSError as exc:
-            raise ClerkAuthError(
-                f"Unable to start localhost callback listener on 127.0.0.1:{port} ({exc}). "
-                "The port may already be occupied or blocked by Windows Firewall."
-            ) from exc
+        last_error = None
+        for port in candidate_ports:
+            try:
+                httpd = HTTPServer(("127.0.0.1", port), LocalCallbackHandler)
+                actual_port = httpd.server_address[1]
+                return httpd, actual_port
+            except OSError as exc:
+                last_error = exc
+                continue
 
-        actual_port = httpd.server_address[1]
-        return httpd, actual_port
+        raise ClerkAuthError(
+            f"Unable to start localhost callback listener on 127.0.0.1 ({last_error}). "
+            "Ports 54321-54323 may already be occupied or blocked by Windows Firewall."
+        ) from last_error
 
     def login_browser(
         self,
