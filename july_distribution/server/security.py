@@ -27,9 +27,9 @@ from sqlalchemy.orm import Session
 
 from .database import User, Token, Device, AuditLog
 
-# Clerk Configuration
-CLERK_PUBLISHABLE_KEY = os.getenv("CLERK_PUBLISHABLE_KEY", "pk_test_c3BlY2lhbC10b21jYXQtODM2LmNsZXJrLmFjY291bnRzLmRldiQ")
-CLERK_SECRET_KEY = os.getenv("CLERK_SECRET_KEY", "sk_test_JNCUKDcqKQKYE7Erhh8a56bNud0fY5qdNHCqVMQJSl")
+# Clerk Configuration (server-side only; never hardcode secret keys)
+CLERK_PUBLISHABLE_KEY = os.getenv("CLERK_PUBLISHABLE_KEY", "")
+CLERK_SECRET_KEY = os.getenv("CLERK_SECRET_KEY", "")
 CLERK_JWT_ISSUER_DOMAIN = os.getenv("CLERK_JWT_ISSUER_DOMAIN", "https://special-tomcat-836.clerk.accounts.dev")
 CLERK_WEBHOOK_SECRET = os.getenv("CLERK_WEBHOOK_SECRET", "")
 
@@ -41,7 +41,8 @@ def get_jwks_client():
     if _jwks_client is None:
         try:
             from jwt import PyJWKClient
-            jwks_url = f"{CLERK_JWT_ISSUER_DOMAIN.rstrip('/')}/.well-known/jwks.json"
+            issuer = os.getenv("CLERK_JWT_ISSUER_DOMAIN", CLERK_JWT_ISSUER_DOMAIN).rstrip("/")
+            jwks_url = f"{issuer}/.well-known/jwks.json"
             _jwks_client = PyJWKClient(jwks_url, cache_jwk_set=True, lifespan=3600)
         except Exception:
             _jwks_client = None
@@ -49,17 +50,19 @@ def get_jwks_client():
 
 
 def verify_clerk_jwt(jwt_token: str) -> Optional[Dict[str, Any]]:
-    """Cryptographically verifies Clerk Session JWT using RSA public keys from JWKS."""
+    """Cryptographically verifies Clerk Session/OIDC JWT using RSA public keys from JWKS."""
     try:
         import jwt
         client = get_jwks_client()
+        issuer = os.getenv("CLERK_JWT_ISSUER_DOMAIN", CLERK_JWT_ISSUER_DOMAIN).rstrip("/")
         if client:
             signing_key = client.get_signing_key_from_jwt(jwt_token)
             data = jwt.decode(
                 jwt_token,
                 signing_key.key,
                 algorithms=["RS256"],
-                options={"verify_exp": True, "verify_iss": False}
+                issuer=issuer,
+                options={"verify_exp": True, "verify_iss": True, "verify_aud": False}
             )
             return data
     except Exception:

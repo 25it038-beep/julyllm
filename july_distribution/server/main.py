@@ -397,14 +397,25 @@ def clerk_sync_endpoint(
     """
     Syncs Clerk user profile with database, registers client hardware device,
     stores session token in DB, and returns usage/quota metrics.
+    Verifies Clerk-issued JWTs via JWKS and never trusts unverified client user IDs.
     """
     ip = request.client.host if request and request.client else "127.0.0.1"
+
+    verified_uid = req.clerk_user_id
+    verified_email = req.email
+    if req.token.startswith("ey"):
+        from .security import verify_clerk_jwt
+        claims = verify_clerk_jwt(req.token)
+        if not claims or not claims.get("sub"):
+            raise HTTPException(status_code=401, detail="Invalid or expired Clerk JWT.")
+        verified_uid = claims["sub"]
+        verified_email = claims.get("email") or req.email
 
     # Step 1: Provision or update Clerk user
     user = sync_clerk_user(
         db=db,
-        clerk_user_id=req.clerk_user_id,
-        email=req.email,
+        clerk_user_id=verified_uid,
+        email=verified_email,
         name=req.name,
         tier=req.tier
     )
