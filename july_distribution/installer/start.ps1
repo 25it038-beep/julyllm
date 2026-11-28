@@ -90,7 +90,16 @@ if (Test-Path $RuntimeFile) {
     }
 }
 
-$NeedsUpdate = (-not (Test-Path $JulyCmd) -or -not (Test-Path $RateLimiterFile) -or -not (Test-Path $VoiceFile) -or -not (Test-Path $UiRendererFile) -or -not (Test-Path $LiveEngineFile) -or -not (Test-Path $VadFile) -or -not $HasGetInstance -or -not $HasCliThreading -or -not $HasMiniOmni -or -not $HasModelSyncFix -or $Update)
+$ClerkAuthFile = Join-Path $InstallRoot 'july_distribution\client\clerk_auth.py'
+$HasClerkPkce = $false
+if (Test-Path $ClerkAuthFile) {
+    $clerkContent = Get-Content $ClerkAuthFile -Raw -ErrorAction SilentlyContinue
+    if ($clerkContent -and $clerkContent.Contains("DEFAULT_CLERK_OAUTH_CLIENT_ID")) {
+        $HasClerkPkce = $true
+    }
+}
+
+$NeedsUpdate = (-not (Test-Path $JulyCmd) -or -not (Test-Path $RateLimiterFile) -or -not (Test-Path $VoiceFile) -or -not (Test-Path $UiRendererFile) -or -not (Test-Path $LiveEngineFile) -or -not (Test-Path $VadFile) -or -not $HasGetInstance -or -not $HasCliThreading -or -not $HasMiniOmni -or -not $HasModelSyncFix -or -not $HasClerkPkce -or $Update)
 if ($NeedsUpdate) {
     Write-Host " [⚡] [1/4] Synchronizing latest July & Gravity live conversational voice runtime from repository..." -ForegroundColor Yellow
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
